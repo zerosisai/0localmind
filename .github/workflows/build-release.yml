@@ -144,6 +144,18 @@ jobs:
             --password "$MACOS_NOTARY_PASSWORD" --wait
           rm -f LocalMind-notarize.zip "$RUNNER_TEMP/cert.p12"
 
+      - name: Smoke test LocalMind.exe (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 15
+        run: python smoke_test.py LocalMind.exe
+
+      - name: Smoke test LocalMind (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        timeout-minutes: 15
+        run: python smoke_test.py LocalMind
+
       - name: Upload Windows artifact
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
@@ -181,6 +193,7 @@ jobs:
           cp artifacts/LocalMind-macos-x64/LocalMind         release/LocalMind-macos-x64
           cp artifacts/LocalMind-macos-arm64/LocalMind       release/LocalMind-macos-arm64
           chmod +x release/LocalMind-linux-x64 release/LocalMind-macos-x64 release/LocalMind-macos-arm64
+          (cd release && sha256sum LocalMind-windows-x64.exe LocalMind-linux-x64 LocalMind-macos-x64 LocalMind-macos-arm64 > SHA256SUMS && cat SHA256SUMS)
           ls -la release
 
       - name: Create or update release

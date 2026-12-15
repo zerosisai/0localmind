@@ -622,7 +622,7 @@ Supports `stream: true` as well (`text_completion` chunks followed by `data: [DO
 | `GET /api/status` | Loaded model, context size, busy flag, keep-alive, idle seconds, load duration, process RSS, system RAM (`total`, `used`, `available`, `percent`, `process_rss`), uptime, config summary, model count, engine version. Used by the Web UI for its RAM indicator. |
 | `GET /api/ps` | Currently loaded model (or empty when nothing is loaded). |
 | `POST /api/unload` | Unload the current model now (`{"status": "success", "unloaded": true|false, "model": "..."}`). |
-| `GET /api/version` | `{"version": "0.5.7"}` (Ollama-compatible version probe). |
+| `GET /api/version` | `{"version": "0.5.7", "localmind_version": "1.0.0"}` — Ollama-compatible version probe: `version` is the Ollama API level we emulate (so Ollama clients/UI keep working), `localmind_version` is the LocalMind Engine version (same as `/health` and `/api/status`). |
 | `GET /api/auth/status` | Public auth probe: `{"enabled", "require_api_key", "enforced_by_config", "env_key_set", "key_count"}`. |
 | `GET /api/keys` | List stored keys (ID, name, masked prefix, created/last-used) + auth flags. Loopback without key allowed. |
 | `POST /api/keys` | Create a key: body `{"name": "open-webui"}` → `201` with `{"key": "lm-...", ...}` (plaintext returned only this once). |
@@ -720,6 +720,7 @@ localmind-engine/
 ├── localmind_app.py       # Entry point used to build LocalMind.exe / LocalMind
 ├── build_exe.bat          # Rebuilds LocalMind.exe on Windows with PyInstaller
 ├── build_unix.sh          # Rebuilds LocalMind on Linux / macOS with PyInstaller
+├── smoke_test.py          # End-to-end smoke test of a built binary (health, UI, API keys, OpenAI + Ollama chat) — run by CI
 ├── sign_windows.bat       # Signs LocalMind.exe with a trusted certificate (signtool, SHA-256 + timestamp)
 ├── sign_macos.sh          # Codesigns + notarizes LocalMind on macOS (Developer ID + notarytool)
 ├── .github/
@@ -752,10 +753,12 @@ PyInstaller bundles Python and every dependency into one file, but **it cannot c
 
 `build_exe.bat` uses your installed Python 3.10–3.12 and installs PyInstaller if needed. `build_unix.sh` creates an isolated `.venv-build` virtual environment, installs `requirements.txt` + PyInstaller, adds `localmind.icns` as the icon on macOS, and copies the result into place. Both scripts pass the same PyInstaller flags (bundle `static/`, collect `llama_cpp`, uvicorn/anyio/huggingface_hub submodules and metadata, exclude huge unused packages such as torch/transformers/scipy/pandas) so the executable stays around 60 MB.
 
+**Smoke test** — after building (and automatically in CI on every platform) run `python smoke_test.py LocalMind.exe` (or `python smoke_test.py ./LocalMind`). The script needs only the standard library: it downloads a tiny test model (SmolLM2-135M-Instruct Q4_K_M, ~100 MB), starts the binary on a free localhost port in a temporary folder, then checks `/health`, the Web UI at `/`, `/api/version`, `/v1/models`, `/api/tags`, creating an API key + enforcing it (401 without a key, 200 with `Authorization: Bearer`), and one OpenAI-style (`/v1/chat/completions`) plus one Ollama-style (`/api/chat`) chat request. Options: `--model-url <gguf url>` (use your own model), `--timeout <seconds>`, `--keep` (keep the temp folder).
+
 **Build all four targets without owning those machines** — push this folder to a GitHub repository and use the included workflow `.github/workflows/build-release.yml`:
 
 - **Actions → Build LocalMind Engine binaries → Run workflow** produces artifacts `LocalMind-windows-x64` (`LocalMind.exe`), `LocalMind-linux-x64` (built on Ubuntu 22.04 → needs glibc 2.35+, i.e. Ubuntu 22.04+, Debian 12+, Fedora 36+), `LocalMind-macos-x64` and `LocalMind-macos-arm64`.
-- **Push a tag** (`git tag v1.0.0 && git push origin v1.0.0`) additionally creates a GitHub Release with `LocalMind-windows-x64.exe`, `LocalMind-linux-x64`, `LocalMind-macos-x64`, `LocalMind-macos-arm64`.
+- **Push a tag** (`git tag v1.0.0 && git push origin v1.0.0`) additionally creates a GitHub Release with `LocalMind-windows-x64.exe`, `LocalMind-linux-x64`, `LocalMind-macos-x64`, `LocalMind-macos-arm64` and a `SHA256SUMS` file (`sha256sum -c SHA256SUMS` to verify downloads). Every build is smoke-tested with `smoke_test.py` on its own OS before it is uploaded.
 - On macOS/Linux after downloading an artifact: `chmod +x LocalMind` then `./LocalMind`. On macOS also run `xattr -dr com.apple.quarantine LocalMind` if Gatekeeper complains about a downloaded file.
 - Optional signing runs automatically when the matching repository Secrets are set: `WINDOWS_PFX_BASE64`, `WINDOWS_PFX_PASSWORD`, `MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `MACOS_KEYCHAIN_PASSWORD`, `MACOS_SIGN_IDENTITY`, `MACOS_NOTARY_APPLE_ID`, `MACOS_NOTARY_TEAM_ID`, `MACOS_NOTARY_PASSWORD` (see the comments at the top of the workflow file).
 

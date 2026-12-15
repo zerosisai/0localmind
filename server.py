@@ -2240,7 +2240,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     # ------------------------------------------------------------------ #
     @app.get("/api/version")
     async def ollama_version():
-        return {"version": OLLAMA_COMPAT_VERSION}
+        # Ollama clients probe this route and expect an Ollama version string in
+        # "version" (the Ollama API level we emulate). "localmind_version" carries
+        # the real LocalMind Engine version (same value as /health and /api/status).
+        return {"version": OLLAMA_COMPAT_VERSION, "localmind_version": APP_VERSION}
 
     @app.get("/api/tags")
     async def ollama_tags():
