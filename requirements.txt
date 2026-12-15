@@ -1,0 +1,21 @@
+# LocalMind Engine — Python dependencies (Python 3.10+; Python 3.12 recommended)
+#
+# llama-cpp-python: prebuilt CPU wheels (Windows x64, Linux x86_64/aarch64, macOS arm64)
+# come from the project's own wheel index, so nothing has to be compiled. --prefer-binary
+# makes pip pick those wheels instead of the source distribution, and 0.3.21 is pinned on
+# purpose: newer wheels are built with instruction sets (AVX-512 / newer extensions) that
+# crash with STATUS_ILLEGAL_INSTRUCTION (0xc000001d) on older CPUs such as Intel 6th/7th
+# generation Core (e.g. i5-7500). 0.3.21 runs on every x86-64 CPU with AVX2.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+--prefer-binary
+
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.5
+llama-cpp-python==0.3.21
+huggingface_hub>=0.23
+httpx>=0.27
+typer>=0.12
+rich>=13.7
+psutil>=5.9
+python-dotenv>=1.0

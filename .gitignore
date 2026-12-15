@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv-*/
+venv/
+
+# Local configuration & secrets
+.env
+config.json
+
+# Downloaded models and runtime state (API keys, digests, partial downloads)
+models/
+!models/.gitkeep
+
+# PyInstaller build output
+build_exe/
+build_unix/
+dist_exe/
+dist_unix/
+*.spec
+
+# Standalone binaries (built by CI or build_exe.bat / build_unix.sh)
+LocalMind.exe
+/LocalMind
+!/localmind
+LocalMind-notarize.zip
+*.pfx
+*.p12

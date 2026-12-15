@@ -1,0 +1,22 @@
+# Line endings: keep Unix scripts LF and Windows scripts CRLF in every checkout.
+* text=auto
+*.sh text eol=lf
+localmind text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.yml text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.html text eol=lf
+*.txt text eol=lf
+
+# Binary assets
+*.ico binary
+*.icns binary
+*.png binary
+*.gguf binary
+*.exe binary
+*.pfx binary
+*.p12 binary

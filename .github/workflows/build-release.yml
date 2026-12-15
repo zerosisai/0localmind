@@ -1,0 +1,166 @@
+name: Build LocalMind Engine binaries
+
+# Builds single-file LocalMind executables for Windows, Linux and macOS on real
+# runners (PyInstaller cannot cross-compile, so each OS must build its own file).
+#
+#   - Run manually:  Actions -> "Build LocalMind Engine binaries" -> Run workflow
+#   - Or push a tag: git tag v1.0.0 && git push origin v1.0.0  (also creates a GitHub Release)
+#
+# Optional code signing (add these as repository Secrets; steps are skipped when unset):
+#   Windows OV/EV code-signing certificate (.pfx):
+#     WINDOWS_PFX_BASE64      base64 of the .pfx file   (certutil -encode cert.pfx cert.b64)
+#     WINDOWS_PFX_PASSWORD    password of the .pfx file
+#   macOS Developer ID Application certificate (.p12) + notarization:
+#     MACOS_CERT_P12_BASE64   base64 of the .p12 file
+#     MACOS_CERT_PASSWORD     password of the .p12 file
+#     MACOS_KEYCHAIN_PASSWORD any temporary password for the build keychain
+#     MACOS_SIGN_IDENTITY     e.g. "Developer ID Application: Your Name (TEAMID)"
+#     MACOS_NOTARY_APPLE_ID   Apple ID e-mail used for notarization
+#     MACOS_NOTARY_TEAM_ID    Apple Developer Team ID
+#     MACOS_NOTARY_PASSWORD   app-specific password for notarization
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.artifact }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+      MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: LocalMind-windows-x64
+          - os: ubuntu-22.04
+            artifact: LocalMind-linux-x64
+          - os: macos-13
+            artifact: LocalMind-macos-x64
+          - os: macos-14
+            artifact: LocalMind-macos-arm64
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Build LocalMind.exe (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build_exe.bat
+
+      - name: Sign LocalMind.exe (Windows, optional)
+        if: runner.os == 'Windows' && env.WINDOWS_PFX_BASE64 != ''
+        shell: pwsh
+        env:
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: |
+          [IO.File]::WriteAllBytes("$PWD\LocalMind-cert.pfx", [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found in the Windows SDK" }
+          & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f LocalMind-cert.pfx /p "$env:WINDOWS_PFX_PASSWORD" LocalMind.exe
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed" }
+          & $signtool.FullName verify /pa /v LocalMind.exe
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify failed" }
+          Remove-Item LocalMind-cert.pfx -Force
+
+      - name: Build LocalMind (Linux / macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: ./build_unix.sh
+
+      - name: Sign + notarize LocalMind (macOS, optional)
+        if: runner.os == 'macOS' && env.MACOS_CERT_P12_BASE64 != ''
+        shell: bash
+        env:
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          python3 -c "import base64, os; open(os.path.join(os.environ['RUNNER_TEMP'], 'cert.p12'), 'wb').write(base64.b64decode(os.environ['MACOS_CERT_P12_BASE64']))"
+          security create-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$MACOS_KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" LocalMind
+          codesign --verify --strict --verbose=2 LocalMind
+          ditto -c -k --keepParent LocalMind LocalMind-notarize.zip
+          xcrun notarytool submit LocalMind-notarize.zip \
+            --apple-id "$MACOS_NOTARY_APPLE_ID" \
+            --team-id "$MACOS_NOTARY_TEAM_ID" \
+            --password "$MACOS_NOTARY_PASSWORD" --wait
+          rm -f LocalMind-notarize.zip "$RUNNER_TEMP/cert.p12"
+
+      - name: Upload Windows artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: LocalMind.exe
+          if-no-files-found: error
+
+      - name: Upload Linux / macOS artifact
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: LocalMind
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect release files
+        run: |
+          mkdir -p release
+          cp artifacts/LocalMind-windows-x64/LocalMind.exe   release/LocalMind-windows-x64.exe
+          cp artifacts/LocalMind-linux-x64/LocalMind         release/LocalMind-linux-x64
+          cp artifacts/LocalMind-macos-x64/LocalMind         release/LocalMind-macos-x64
+          cp artifacts/LocalMind-macos-arm64/LocalMind       release/LocalMind-macos-arm64
+          chmod +x release/LocalMind-linux-x64 release/LocalMind-macos-x64 release/LocalMind-macos-arm64
+          ls -la release
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "LocalMind Engine $GITHUB_REF_NAME" \
+            --generate-notes

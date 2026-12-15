@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# LocalMind Engine CLI wrapper for Linux / macOS:
+#   ./localmind list
+#   ./localmind pull Qwen/Qwen2.5-0.5B-Instruct-GGUF:q4_k_m
+#   ./localmind run <model>
+# (After `pip install -e . --no-deps` you can simply type `localmind ...`.)
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+PY=""
+for candidate in "$DIR/.venv/bin/python" "$DIR/.venv/Scripts/python.exe" python3.12 python3.11 python3.10 python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 && \
+     "$candidate" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
+    PY="$candidate"
+    break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "[LocalMind] Python 3.10+ was not found." >&2
+  exit 1
+fi
+
+if ! "$PY" -c 'import importlib.util as u, sys; sys.exit(0 if all(u.find_spec(m) for m in ("fastapi", "uvicorn", "llama_cpp", "huggingface_hub", "typer", "rich", "psutil", "dotenv")) else 1)' >/dev/null 2>&1; then
+  echo "[LocalMind] Dependencies are not installed for: $PY" >&2
+  echo "            Install them with: $PY -m pip install -r \"$DIR/requirements.txt\"" >&2
+  echo "            (or create a virtualenv first: $PY -m venv .venv && source .venv/bin/activate)" >&2
+  exit 1
+fi
+
+exec "$PY" "$DIR/cli.py" "$@"

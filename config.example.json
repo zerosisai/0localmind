@@ -1,0 +1,18 @@
+{
+  "host": "127.0.0.1",
+  "port": 11434,
+  "models_dir": "./models",
+  "threads": 0,
+  "ctx_size": 4096,
+  "n_batch": 512,
+  "n_gpu_layers": 0,
+  "use_mmap": true,
+  "use_mlock": false,
+  "keep_alive": 300,
+  "verbose": false,
+  "chat_format": null,
+  "log_level": "info",
+  "cors_origins": "*",
+  "api_key": "",
+  "require_api_key": false
+}
