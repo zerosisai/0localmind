@@ -21,6 +21,25 @@ name: Build LocalMind Engine binaries
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Platform to build (all = Windows + Linux + both macOS builds)"
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - linux
+          - macos-x64
+          - macos-arm64
+      arm64_runner:
+        description: "Runner label for the macOS arm64 build"
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-26
+          - macos-latest
   push:
     tags:
       - "v*"
@@ -29,8 +48,24 @@ permissions:
   contents: read
 
 jobs:
+  prepare:
+    name: Prepare build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Build matrix JSON (all platforms, or one chosen platform on manual runs)
+        id: matrix
+        shell: bash
+        env:
+          ONLY: ${{ inputs.only }}
+          ARM64_RUNNER: ${{ inputs.arm64_runner }}
+        run: |
+          python3 -c "import json, os; only = os.environ.get('ONLY') or 'all'; arm = os.environ.get('ARM64_RUNNER') or 'macos-15'; jobs = [{'os': 'windows-latest', 'key': 'windows', 'artifact': 'LocalMind-windows-x64'}, {'os': 'ubuntu-22.04', 'key': 'linux', 'artifact': 'LocalMind-linux-x64'}, {'os': 'macos-15-intel', 'key': 'macos-x64', 'artifact': 'LocalMind-macos-x64'}, {'os': arm, 'key': 'macos-arm64', 'artifact': 'LocalMind-macos-arm64'}]; picked = jobs if only == 'all' else [j for j in jobs if j['key'] == only]; picked = picked or jobs; print('matrix=' + json.dumps({'include': picked}))" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.artifact }}
+    needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
@@ -38,17 +73,7 @@ jobs:
       MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: LocalMind-windows-x64
-          - os: ubuntu-22.04
-            artifact: LocalMind-linux-x64
-          # Intel (x86_64) and Apple Silicon (arm64) macOS runners
-          - os: macos-15-intel
-            artifact: LocalMind-macos-x64
-          - os: macos-15
-            artifact: LocalMind-macos-arm64
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -138,7 +163,7 @@ jobs:
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
