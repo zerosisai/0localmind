@@ -44,16 +44,17 @@ jobs:
             artifact: LocalMind-windows-x64
           - os: ubuntu-22.04
             artifact: LocalMind-linux-x64
-          - os: macos-13
+          # Intel (x86_64) and Apple Silicon (arm64) macOS runners
+          - os: macos-15-intel
             artifact: LocalMind-macos-x64
-          - os: macos-14
+          - os: macos-15
             artifact: LocalMind-macos-arm64
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -88,7 +89,7 @@ jobs:
       - name: Build LocalMind (Linux / macOS)
         if: runner.os != 'Windows'
         shell: bash
-        run: ./build_unix.sh
+        run: bash build_unix.sh
 
       - name: Sign + notarize LocalMind (macOS, optional)
         if: runner.os == 'macOS' && env.MACOS_CERT_P12_BASE64 != ''
@@ -120,7 +121,7 @@ jobs:
 
       - name: Upload Windows artifact
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: LocalMind.exe
@@ -128,7 +129,7 @@ jobs:
 
       - name: Upload Linux / macOS artifact
         if: runner.os != 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: LocalMind
@@ -143,7 +144,7 @@ jobs:
       contents: write
     steps:
       - name: Download all artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
 
