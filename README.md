@@ -52,7 +52,9 @@ The release folder contains **`LocalMind.exe`** for Windows — the complete sof
 **macOS and Linux** — the same one-file executable is built from the same source with `./build_unix.sh` (output: `LocalMind` next to the script). PyInstaller cannot cross-compile, so each executable must be built on its own OS:
 - **Linux**: run `./build_unix.sh` on your Linux machine → `./LocalMind` (x86_64 or aarch64, matching the build machine).
 - **macOS**: run `./build_unix.sh` on your Mac → `./LocalMind` (Intel or Apple Silicon, matching the build machine). If macOS blocks the downloaded file, right-click → **Open**, or run `xattr -dr com.apple.quarantine LocalMind`.
-- **All platforms automatically**: push the `localmind-engine` folder to GitHub and run the included **GitHub Actions** workflow `.github/workflows/build-release.yml` (Actions → *Build LocalMind Engine binaries* → *Run workflow*, or push a tag like `v1.0.0`). It builds `LocalMind-windows-x64.exe`, `LocalMind-linux-x64` (built on Ubuntu 22.04, needs glibc 2.35+ / Ubuntu 22.04+, Debian 12+, Fedora 36+), `LocalMind-macos-x64` and `LocalMind-macos-arm64` and attaches them to the run — or to a GitHub Release for tags.
+- **All platforms automatically**: push the `localmind-engine` folder to GitHub and run the included **GitHub Actions** workflow `.github/workflows/build-release.yml` (Actions → *Build LocalMind Engine binaries* → *Run workflow*, or push a tag like `v1.0.0`). On a manual run you can build every platform or just one of them (*platform* / *macOS arm64 runner label* inputs). It builds `LocalMind-windows-x64.exe`, `LocalMind-linux-x64` (built on Ubuntu 22.04, needs glibc 2.35+ / Ubuntu 22.04+, Debian 12+, Fedora 36+), `LocalMind-macos-x64` and `LocalMind-macos-arm64` and attaches them to the run — or to a GitHub Release for tags.
+
+**Ready-made downloads** — the project's **Releases** page publishes the binaries built by CI: `LocalMind-windows-x64.exe`, `LocalMind-linux-x64`, `LocalMind-macos-x64` and `LocalMind-macos-arm64`. On Linux/macOS make the downloaded file executable first (`chmod +x LocalMind-linux-x64` or `chmod +x LocalMind-macos-x64`), and on macOS unblock the unsigned binary with right-click → **Open** (or `xattr -dr com.apple.quarantine LocalMind-macos-x64`). Models are not bundled in these downloads: put `.gguf` files into a `models` folder next to the binary, or pull them from Hugging Face with **Model Manager**.
 
 No prebuilt macOS/Linux binaries are shipped in this Windows package because they have to be compiled on macOS/Linux. Until you build one, run from source on those systems with `./start.sh` (or `localmind serve`) — it uses the same code, API, Web UI and API keys.
 
@@ -872,7 +874,7 @@ The browser could not reach the LocalMind server. The server is not running yet,
 - No Modelfile / custom system-prompt registry — prompts are supplied per request, in the Web UI settings, or via CLI flags.
 - Tool calling and JSON/grammar output depend on the model's own abilities; results vary by model.
 - API keys are a single-server auth mechanism (no users/roles/quotas); keys are stored hashed in `MODELS_DIR/.localmind/keys.json`. Use HTTPS (a reverse proxy) if you expose the server beyond your LAN, because HTTP headers are sent in clear text.
-- Prebuilt standalone binaries in this package are Windows-only; Linux/macOS binaries must be built on those systems with `./build_unix.sh` or the GitHub Actions workflow (`LocalMind.exe` cannot run there; use `./start.sh` with Python meanwhile).
+- Prebuilt standalone binaries inside this offline Windows package are Windows-only; the Linux/macOS binaries are published on the GitHub **Releases** page (built by the Actions workflow) or can be built on those systems with `./build_unix.sh` (`LocalMind.exe` cannot run there; use `./start.sh` with Python meanwhile).
 
 ---
 
